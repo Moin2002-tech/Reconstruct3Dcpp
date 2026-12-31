@@ -1,0 +1,5 @@
+.layout { display: flex; transition: margin-right 0.3s ease; }
+.content { flex: 1; padding: 2rem; transition: margin-right 0.3s ease; }
+.side-nav { position: fixed; top: 0; right: 0; width: 280px; height: 100vh; background: #1e1e2e; color: #fff; transform: translateX(100%); transition: transform 0.3s ease; z-index: 100; padding: 1rem; box-sizing: border-box; }
+.side-nav.open { transform: translateX(0); }
+body.menu-open .content { margin-right: 280px; }

@@ -1,0 +1,217 @@
+# Reconstruct3D — .gitignore
+# C++20 / CMake / OpenCV / Open3D / optional COLMAP / doctest
+
+# ── OS / filesystem ───────────────────────────────────────────────────────────
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100/
+.Trashes/
+.fseventsd/
+.DocumentRevisions-V100/
+.TemporaryItems/
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+desktop.ini
+$RECYCLE.BIN/
+*.stackdump
+
+# Linux / KDE / X11
+.directory
+*~
+*.swp
+*.swo
+*.swn
+*.kate-swp
+.nfs*
+
+# ── Build directories / CMake ─────────────────────────────────────────────────
+/build/
+/cmake-build-*/
+/cmake-build-debug/
+/cmake-build-release/
+/out/
+/bin/
+/dist/
+/web/dist/
+
+CMakeCache.txt
+CMakeFiles/
+CMakeScripts/
+cmake_install.cmake
+Makefile
+build.ninja
+.ninja_deps
+.ninja_log
+CTestTestfile.cmake
+Testing/
+compile_commands.json
+CMakeUserPresets.json
+CMakeLists.txt.user
+CMakeSettings.json
+*.ninja
+
+# ── Compiled output / CUDA / debug symbols ────────────────────────────────────
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+*.out
+*.pdb
+*.ilk
+*.exp
+*.idb
+*.ncb
+*.map
+*.gch
+*.pch
+*.pchi
+*.dwo
+*.dSYM/
+*.dSYM.zip
+*.cubin
+*.ptx
+*.d
+*.mod
+*.smod
+*.lo
+*.slo
+*.lai
+*.la
+*.app
+install_manifest.txt
+
+# Core / crash dumps
+core
+core.*
+*.core
+*.dmp
+
+# ── Dependencies / environments ───────────────────────────────────────────────
+# Node.js
+node_modules/
+.pnp.*
+.yarn/cache
+.yarn/unplugged
+.yarn/install-state.gz
+jspm_packages/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+bun-debug.log*
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+*$py.class
+.venv/
+venv/
+env/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Package manager / build caches
+.conan/
+vcpkg_installed/
+.cache/
+.ccls/
+
+# ── Environment / secrets ─────────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+*.local
+*.local.*
+.envrc.local
+.direnv/
+secrets/
+.secrets/
+credentials
+credentials.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+.npmrc
+.pypirc
+.netrc
+
+# ── Logs / temp / coverage ────────────────────────────────────────────────────
+*.log
+*.tmp
+*.temp
+*.part
+*.crdownload
+*.bak
+*.orig
+*.rej
+*.profraw
+*.profdata
+*.lcov
+*.gcda
+*.gcno
+coverage/
+
+# ── IDEs / editors ────────────────────────────────────────────────────────────
+# JetBrains / CLion
+.idea/
+*.iml
+*.ipr
+*.iws
+.fleet/
+# VS Code
+.vscode/
+*.code-workspace
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+# Eclipse
+.classpath
+.project
+.cproject
+.settings/
+.metadata/
+.factorypath
+# NetBeans
+nbproject/
+# Sublime / Vim / Emacs
+*.sublime-workspace
+*.sublime-project
+
+# ── Vendored / prebuilt Open3D ────────────────────────────────────────────────
+# Keep headers, CMake configs, and share resources; ignore in-tree build outputs
+# and prebuilt shared/static libraries. If Open3D is committed as prebuilt
+# binaries instead of restored by a setup step, remove these lines.
+/external/open3d/build/
+/external/open3d/bin/
+/external/open3d/lib/*.so
+/external/open3d/lib/*.so.*
+/external/open3d/lib/*.a
+/external/open3d/lib/*.dylib
+/external/open3d/lib/*.dll
+/external/open3d/lib/resources/
