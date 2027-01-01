@@ -7,7 +7,7 @@
 
 #include <string>
 #include <system_error>
-#include <unistd.h>
+#include <io/process_compat.h>
 
 #include "io/io_util.h"
 #include "writers.h"
@@ -19,7 +19,7 @@ namespace {
 std::string tmp_name(const std::filesystem::path& path) {
     // Preserve the real extension so Open3D's format dispatch works on the
     // temp file (it keys off the extension, not the directory).
-    std::string name = path.stem().string() + ".tmp." + std::to_string(::getpid()) +
+    std::string name = path.stem().string() + ".tmp." + std::to_string(current_process_id()) +
                        path.extension().string();
     return (path.parent_path() / name).string();
 }

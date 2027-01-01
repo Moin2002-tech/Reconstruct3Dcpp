@@ -1194,32 +1194,38 @@ int main(int /*argc*/, char* /*argv*/[]) {
 
     // Release every strong reference that reaches the renderer/scene while the
     // engine is still alive. Application destroys its engine when Run() ends,
-    // so keeping window/scene alive past that point crashes Filament with
+    // so keeping the window/scene alive past that point can crash Filament with
     // "destroying MaterialInstance ... still in use by Renderable".
     window->SetOnClose([&]() {
         runner.stop();
         if (exportWorker.joinable()) exportWorker.join();
         ioService.stop();
-        scene->SetScene(nullptr);
+
+        // 1. Remove every renderable, including the background and axes.
+        if (sceneRenderer) {
+            sceneRenderer->ClearGeometry();
+        }
+
+        // 2. Detach the scene from the widget and drop the scene owner.
+        if (scene) {
+            scene->SetScene(nullptr);
+        }
         scene.reset();
         sceneRenderer.reset();
+
+        // 3. Drop geometry/material records that could keep resources alive.
         cloudGeom.reset();
         meshGeom.reset();
         pathGeom.reset();
-        for (auto& layer : layers) layer.geometry = nullptr;
+        for (auto& layer : layers) {
+            layer.geometry = nullptr;
+        }
         root.reset();
-        // Release every strong reference that reaches the renderer/scene while the
-        // engine is still alive. Application destroys its engine when Run() ends,
-        // so keeping window/scene alive past that point crashes Filament with
-        // "destroying MaterialInstance ... still in use by Renderable".
-        scene->SetScene(nullptr);
-        scene.reset();
-        sceneRenderer.reset();
-        cloudGeom.reset();
-        meshGeom.reset();
-        pathGeom.reset();
-        for (auto& layer : layers) layer.geometry = nullptr;
-        root.reset();
+
+        // 4. Destroy the Window/FilamentRenderer before Application destroys
+        //    the Filament engine at the end of Run().
+        window.reset();
+
         return true;
     });
 

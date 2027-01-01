@@ -13,7 +13,7 @@
 #include <sstream>
 #include <system_error>
 
-#include <unistd.h>
+#include <io/process_compat.h>
 
 namespace reconstruct3d::io {
 namespace {
@@ -25,7 +25,7 @@ std::filesystem::path temp_path_for(const std::filesystem::path& target,
     if (dir.empty()) dir = ".";
     // Unique-ish suffix per process; collisions with the same pid are not
     // possible in a single writer, and the rename is atomic regardless.
-    return dir / (target.filename().string() + ".tmp." + std::to_string(::getpid()));
+    return dir / (target.filename().string() + ".tmp." + std::to_string(current_process_id()));
 }
 
 }  // namespace
@@ -54,7 +54,7 @@ Result<void> ensure_directory_writable(const std::filesystem::path& dir) {
                                  "not a directory: " + dir.string());
     }
     // Probe writability by creating and removing a temp file.
-    std::filesystem::path probe = dir / (".rw_probe_" + std::to_string(::getpid()));
+    std::filesystem::path probe = dir / (".rw_probe_" + std::to_string(current_process_id()));
     {
         std::ofstream out(probe, std::ios::trunc);
         if (!out) {

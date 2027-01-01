@@ -5,12 +5,17 @@
 // PLY/OBJ/STL point clouds and meshes, TUM/CSV trajectory output, JSON report
 // validity, and IoService async export including error injection.
 //
-#include "doctest.hpp"
+#include "doctest.h"
 
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <atomic>
+#include <chrono>
+#include <iostream>
 #include <memory>
+#include <mutex>
+#include <thread>
 #include <string>
 #include <vector>
 
@@ -26,7 +31,9 @@
 #include "io/types.h"
 #include "registry_build.h"
 #include "writers.h"
-
+#include<open3d/visualization/gui/Application.h>
+#include<open3d/visualization/gui/Window.h>
+using namespace open3d::visualization;
 namespace fs = std::filesystem;
 using namespace reconstruct3d::io;
 
@@ -81,6 +88,15 @@ int count_tokens(const std::string& line) {
 }  // namespace
 
 // --- registry -------------------------------------------------------------
+TEST_CASE("test") {
+    static std::once_flag initializeOnce;
+    auto& app = gui::Application::GetInstance();
+    std::call_once(initializeOnce, [&app] { app.Initialize(); });
+
+    auto window = std::make_unique<gui::Window>("Test", 800, 600);
+    app.AddWindow(std::move(window));
+    app.Run();
+}
 
 TEST_CASE("registry maps ply mesh to a ply writer") {
     auto reg = build_default_registry();
