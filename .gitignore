@@ -220,3 +220,4 @@ nbproject/
 /external/open3d/lib/*.dylib
 /external/open3d/lib/*.dll
 /external/open3d/lib/resources/
+/external/open3d/
