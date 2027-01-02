@@ -35,6 +35,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <functional>
 #include <future>
 #include <memory>
 #include <mutex>
@@ -320,6 +321,10 @@ public:
         active_.store(false);
     }
 
+    // Non-blocking: signal the worker to exit without waiting on the UI thread.
+    // The run loop sets active_ to false and returns; join later once idle.
+    void requestStop() { stop_.store(true); }
+
     void join() {
         if (worker_.joinable()) {
             if (worker_.get_id() != std::this_thread::get_id()) worker_.join();
@@ -386,9 +391,148 @@ private:
     std::thread worker_;
 };
 
-}  // namespace
+// Tracks window validity with a single atomic source of truth and enforces
+// frame deferral after minimize/restore so the UI never touches a Vulkan
+// swapchain that Open3D is still recreating.
+struct WindowSync {
+    std::atomic<bool> valid{true};
+    std::atomic<int> deferFrames{0};
 
-int main(int /*argc*/, char* /*argv*/[]) {
+    struct Frame {
+        bool valid;
+        bool deferred;
+        int w;
+        int h;
+    };
+
+    // Single GetSize() per tick. Returns the current frame state; when the
+    // window was just restored, the next 2 frames are deferred.
+    Frame beginFrame(gui::Window& window) {
+        const gui::Size size = window.GetSize();  // Size{width, height}
+        const int w = size.width;
+        const int h = size.height;
+        const bool nowValid = h > 0;
+        if (valid.load() != nowValid) {
+            valid.store(nowValid);
+            if (nowValid) deferFrames.store(2);
+        }
+        const int d = deferFrames.load();
+        if (d > 0) {
+            deferFrames.store(d - 1);
+            return {nowValid, true, w, h};
+        }
+        return {nowValid, false, w, h};
+    }
+};
+
+// Centralizes the runner/render lifecycle. The UI tick never blocks on the
+// worker thread: stopping/finishing is deferred to a subsequent tick so the
+// main thread is never deadlocked by PostToMainThread round-trips.
+class AppController {
+public:
+    enum class Phase { Idle, Running, Stopping, Done, Exporting, Error };
+
+    using ApplyLatest = std::function<bool(bool windowValid)>;
+    using OnFinished = std::function<void()>;
+    using OnStopped = std::function<void()>;
+    using OnRefresh = std::function<void()>;
+
+    AppController(gui::Window& window, DemoRunner& runner, ApplyLatest applyLatest,
+                  OnFinished onFinished, OnStopped onStopped, OnRefresh onRefresh)
+        : window_(window),
+          runner_(runner),
+          applyLatest_(std::move(applyLatest)),
+          onFinished_(std::move(onFinished)),
+          onStopped_(std::move(onStopped)),
+          onRefresh_(std::move(onRefresh)) {}
+
+    void startRun() {
+        if (phase_ == Phase::Done) phase_ = Phase::Idle;  // allow restart
+        if (phase_ != Phase::Idle) return;
+        phase_ = Phase::Running;
+        runner_.start();
+        if (onRefresh_) onRefresh_();
+    }
+
+    void requestStop() {
+        if (phase_ != Phase::Running) return;
+        phase_ = Phase::Stopping;
+        runner_.requestStop();  // non-blocking; join deferred
+        if (onRefresh_) onRefresh_();
+    }
+
+    void tick() {
+        const auto f = sync_.beginFrame(window_);
+        if (!f.valid) {
+            if (phase_ == Phase::Running) requestStop();
+            return;
+        }
+        if (f.deferred) return;  // skip rendering during Vulkan transition
+
+        // Execute a join scheduled on a previous tick (never inline in tick).
+        if (pending_ != Deferred::None) {
+            runner_.join();
+            if (pending_ == Deferred::Finish) {
+                phase_ = Phase::Done;
+                if (onFinished_) onFinished_();
+            } else {
+                phase_ = Phase::Idle;
+                if (onStopped_) onStopped_();
+            }
+            pending_ = Deferred::None;
+            if (onRefresh_) onRefresh_();
+            return;
+        }
+
+        if (applyLatest_ && applyLatest_(f.valid) && onRefresh_) onRefresh_();
+
+        if (phase_ == Phase::Running && !runner_.isActive()) {
+            pending_ = Deferred::Finish;  // join next tick
+        } else if (phase_ == Phase::Stopping && !runner_.isActive()) {
+            pending_ = Deferred::Stop;    // join next tick
+        }
+    }
+
+    Phase phase() const { return phase_; }
+
+private:
+    enum class Deferred { None, Finish, Stop };
+
+    gui::Window& window_;
+    DemoRunner& runner_;
+    ApplyLatest applyLatest_;
+    OnFinished onFinished_;
+    OnStopped onStopped_;
+    OnRefresh onRefresh_;
+    WindowSync sync_;
+    Phase phase_ = Phase::Idle;
+    Deferred pending_ = Deferred::None;
+};
+    // Open3D lays out widgets even while minimized. Ignore empty frames so the
+    // viewport keeps its last valid size and no 0-sized texture is created.
+    class SafeSceneWidget : public gui::SceneWidget {
+    public:
+        void SetFrame(const gui::Rect& frame) override {
+            if (frame.width <= 0 || frame.height <= 0) return;
+            gui::SceneWidget::SetFrame(frame);
+        }
+    };
+}  // namespace
+#include <colmap/controllers/option_manager.h>
+#include <colmap/util/logging.h>
+#include <colmap/util/string.h>
+int main(int argc/*argc*/, char*argv /*argv*/[]) {
+    colmap::InitializeGlog(argv);
+
+  std::string message = "COLMAP";
+  colmap::OptionManager options;
+  options.AddDefaultOption("message", &message);
+
+
+
+  std::cout << colmap::StringPrintf("Success: %s C++ API is working!\n", message.c_str());
+
+
     auto& app = gui::Application::GetInstance();
     app.Initialize();
 
@@ -442,7 +586,7 @@ int main(int /*argc*/, char* /*argv*/[]) {
     sceneRenderer->SetBackground(kViewportBg);
     sceneRenderer->ShowAxes(true);
 
-    auto scene = std::make_shared<gui::SceneWidget>();
+    auto scene = std::make_shared<SafeSceneWidget>();;
     scene->SetScene(sceneRenderer);
     scene->SetViewControls(gui::SceneWidget::Controls::ROTATE_CAMERA);
 
@@ -909,6 +1053,41 @@ int main(int /*argc*/, char* /*argv*/[]) {
         }
     };
 
+    // Centralized lifecycle controller. The tick never blocks on the worker:
+// stop/finish joins are deferred to a subsequent tick via pending_.
+    AppController controller(*window, runner,
+                            [&](bool windowValid) -> bool {
+                                if (!windowValid) return false;
+                                if (auto snapshot = runner.latest();
+                                    snapshot &&
+                                    snapshot->step != lastAppliedStep) {
+                                    lastAppliedStep = snapshot->step;
+                                    applySnapshot(snapshot);
+                                    return true;
+                                }
+                                return false;
+                            },
+                            [&]() {
+                                const std::string detail =
+                                        "Complete  ·  " +
+                                        std::to_string(cloudPayload.points.size()) +
+                                        " points  ·  " +
+                                        std::to_string(meshPayload.triangles.size()) +
+                                        " triangles  ·  " +
+                                        std::to_string(trajPayload.samples.size()) +
+                                        " keyframes";
+                                setState(AppState::Done, detail);
+                                progressLabel->SetText("Done");
+                                refreshActions();
+                            },
+                            [&]() {
+                                setState(AppState::Idle,
+                                         "Stopped  ·  partial result kept");
+                                progressLabel->SetText("Stopped");
+                                refreshActions();
+                            },
+                            [&]() { refreshActions(); });
+
     auto startRun = [&]() {
         if (state == AppState::Running || state == AppState::Exporting) return;
         const std::string source = sourceCombo->GetSelectedValue();
@@ -921,16 +1100,13 @@ int main(int /*argc*/, char* /*argv*/[]) {
         progressLabel->SetText("Starting...");
         // Avoid the stale last step from a previous run being ignored.
         lastAppliedStep = -1;
-        runner.start();
+        controller.startRun();
         refreshActions();
     };
 
     auto stopRun = [&]() {
         if (state != AppState::Running) return;
-        runner.stop();
-        refreshActions();
-        setState(AppState::Idle, "Stopped  ·  partial result kept");
-        progressLabel->SetText("Stopped");
+        controller.requestStop();
     };
 
     auto resetView = [&]() {
@@ -1167,29 +1343,12 @@ int main(int /*argc*/, char* /*argv*/[]) {
         appendGraphNode("Node " + std::to_string(nodeCount));
     });
 
-    // Poll the runner on the UI tick; latest snapshot wins.
+    // Poll the runner on the UI tick; latest snapshot wins. Join is deferred
+    // to a later tick so the UI thread never deadlocks on the worker. Window
+    // validity (minimization) is detected here via beginFrame.
     window->SetOnTickEvent([&]() -> bool {
-        bool changed = false;
-        if (auto snapshot = runner.latest();
-            snapshot && snapshot->step != lastAppliedStep) {
-            lastAppliedStep = snapshot->step;
-            applySnapshot(snapshot);
-            changed = true;
-        }
-        if (state == AppState::Running && !runner.isActive()) {
-            runner.join();
-            const std::string detail =
-                    "Complete  ·  " + std::to_string(cloudPayload.points.size()) +
-                    " points  ·  " +
-                    std::to_string(meshPayload.triangles.size()) +
-                    " triangles  ·  " +
-                    std::to_string(trajPayload.samples.size()) + " keyframes";
-            setState(AppState::Done, detail);
-            progressLabel->SetText("Done");
-            refreshActions();
-            changed = true;
-        }
-        return changed;
+        controller.tick();
+        return true;
     });
 
     // Release every strong reference that reaches the renderer/scene while the

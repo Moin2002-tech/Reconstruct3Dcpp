@@ -22,6 +22,8 @@
 
 namespace reconstruct3d {
 
+  inline constexpr std::array<std::string, 7> ImageExtension{".jpg", ".jpeg",".png", ".bmp", ".tif", ".tiff", ".webp"};
+    inline constexpr  std::array<std::string,6> VideoExtension{".mp4", ".mov", ".avi", ".mkv", ".m4v", ".webm"};
 /**
  * @brief Camera intrinsics, distortion model and (optional) undistortion maps.
  *

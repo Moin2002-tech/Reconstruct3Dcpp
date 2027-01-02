@@ -64,11 +64,13 @@ endif()
 find_package(OpenCV CONFIG REQUIRED)
 find_package(Open3D REQUIRED)
 find_package(nlohmann_json QUIET)
+find_package(glog CONFIG QUIET)
+find_package(colmap CONFIG QUIET)
 
 # colmap is optional; it is not required to build or test the I/O layer
 option(RECONSTRUCT3D_WITH_COLMAP "Link colmap if it is found" ${_default_with_colmap})
 if(RECONSTRUCT3D_WITH_COLMAP)
-    find_package(colmap CONFIG QUIET)
+
 endif()
 
 if(NOT DEFINED Open3D_ROOT)
@@ -86,7 +88,8 @@ if(NOT DEFINED Open3D_ROOT)
         endif()
     endforeach()
 endif()
-
+add_definitions(-DDATASETS_DIR="${CMAKE_SOURCE_DIR}/datasets/")
+add_definitions(-DOUTPUT_DIR="${CMAKE_SOURCE_DIR}/output/")
 # ---------------------------------------------------------------------------
 # I/O library (public include/ headers + private src/io implementation)
 # ---------------------------------------------------------------------------
@@ -125,12 +128,20 @@ target_link_libraries(Reconstruct3D PRIVATE Reconstruct3DIO)
 if(TARGET colmap::colmap)
     target_link_libraries(Reconstruct3D PRIVATE colmap::colmap)
 endif()
+if(TARGET glog::glog)
+    target_link_libraries(Reconstruct3D PRIVATE glog::glog)
+endif()
+target_compile_definitions(Reconstruct3D PRIVATE
+    GLOG_USE_GLOG_EXPORT
+    GLOG_NO_ABBREVIATED_SEVERITIES
+    GOOGLE_STRIP_GLOG)
 
 # ---------------------------------------------------------------------------
 # Tests (require a C++ compiler; no external test framework)
 # ---------------------------------------------------------------------------
 enable_testing()
-add_executable(io_tests tests/io_tests.cpp external/third_party/doctest.cpp)
+add_executable(io_tests tests/io_tests.cpp external/third_party/doctest.cpp
+        include/ImageProcessing/ImageHandler.h)
 target_link_libraries(io_tests PRIVATE Reconstruct3DIO)
 target_include_directories(io_tests PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME io_tests COMMAND io_tests)
